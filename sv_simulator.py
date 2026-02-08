@@ -20,9 +20,12 @@ import argparse
 import glob
 from pathlib import Path
 
-# Ruta al OSS CAD Suite local (portable)
+# Ruta al OSS CAD Suite: OSS_CAD_PATH (env) > local oss-cad-suite
 SCRIPT_DIR = Path(__file__).parent.resolve()
-OSS_CAD_ROOT = SCRIPT_DIR / "oss-cad-suite" / "oss-cad-suite"
+if os.environ.get("OSS_CAD_PATH"):
+    OSS_CAD_ROOT = Path(os.environ["OSS_CAD_PATH"])
+else:
+    OSS_CAD_ROOT = SCRIPT_DIR / "oss-cad-suite" / "oss-cad-suite"
 OSS_CAD_BIN = OSS_CAD_ROOT / "bin"
 OSS_CAD_LIB = OSS_CAD_ROOT / "lib"
 
@@ -35,8 +38,8 @@ TOOL_ENV = None
 
 def find_tool(name):
     """Busca una herramienta en PATH o en OSS CAD Suite local."""
-    # Primero buscar en el directorio local OSS CAD Suite
-    local_path = OSS_CAD_BIN / f"{name}.exe"
+    exe = f"{name}.exe" if os.name == "nt" else name
+    local_path = OSS_CAD_BIN / exe
     if local_path.exists():
         return str(local_path)
 
@@ -75,7 +78,7 @@ def setup_environment():
         print(f"[ENV] Usando OSS CAD Suite en: {root}")
 
 
-def check_tools():
+def check_tools(require_gtkwave=True):
     """Verifica que iverilog y gtkwave esten instalados."""
     global TOOLS
 
@@ -84,8 +87,9 @@ def check_tools():
     tool_names = {
         'iverilog': 'Icarus Verilog (compilador)',
         'vvp': 'Icarus Verilog (simulador)',
-        'gtkwave': 'GTKWave (visor de waveforms)'
     }
+    if require_gtkwave:
+        tool_names['gtkwave'] = 'GTKWave (visor de waveforms)'
 
     missing = []
     for tool, desc in tool_names.items():
@@ -95,6 +99,12 @@ def check_tools():
             print(f"[OK] {tool}: {path}")
         else:
             missing.append(f"  - {tool}: {desc}")
+
+    # Also try to find gtkwave even if not required (for optional use)
+    if not require_gtkwave:
+        path = find_tool('gtkwave')
+        if path:
+            TOOLS['gtkwave'] = path
 
     if missing:
         print("\nERROR: Faltan herramientas. Instala Icarus Verilog desde:")
@@ -258,7 +268,7 @@ def simulate(sv_files, top_module=None, output_name="sim_out",
     Returns:
         Path al archivo VCD generado
     """
-    check_tools()
+    check_tools(require_gtkwave=open_wave)
 
     executable = compile_sv(sv_files, output_name, top_module)
     vcd = run_simulation(executable, vcd_file)
